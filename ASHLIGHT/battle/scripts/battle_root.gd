@@ -77,7 +77,28 @@ var _spot_uid: String = ""
 
 func _ready() -> void:
 	add_to_group("battle_root")
+	var resource_layer := CanvasLayer.new()
+	resource_layer.name = "RunResourceHUD"
+	resource_layer.layer = 20
+	add_child(resource_layer)
+	var resource_hud := preload("res://battle/map/MapHud.tscn").instantiate()
+	resource_hud.state = MapSession.hud
+	resource_layer.add_child(resource_hud)
 	RunProgress.ensure()
+	if MapSession.active: team_max_hp=RunProgress.maximum_hp
+	if MapSession.active and MapSession.in_battle:
+		_mafe_reserve_used = true
+	if MapSession.active and MapSession.in_battle and not has_meta("encounter_prepared"):
+		var wanted: String = str(MapSession.encounter_pool[MapSession.difficulty])
+		for child in get_node("Units").get_children():
+			if child is UnitRoot and child.unit_faction == "enemy":
+				get_node("Units").remove_child(child)
+				child.queue_free()
+		var encounter_unit := UnitRoot.new()
+		encounter_unit.unit_id = wanted
+		encounter_unit.unit_faction = "enemy"
+		encounter_unit.position = Vector2(1120,510)
+		get_node("Units").add_child(encounter_unit)
 	_apply_layer_order()
 	_units = get_node("Units") as Node2D
 	cutscene_director = CUTSCENE_DIRECTOR_SCRIPT.new() as CutsceneDirector
@@ -99,6 +120,7 @@ func _ready() -> void:
 		if unit.unit_faction == "player":
 			roles.append(unit.unit_id)
 			var growth: Dictionary = RunProgress.roles[unit.unit_id]
+			unit.mastery=int(growth.get("mastery",1))
 			unit.current_level = int(growth.level)
 			unit.xp_to_next = float(unit.current_level * 2)
 			unit._xp_component.setup_stats(unit.xp_to_next, float(growth.xp), unit.current_level)
@@ -144,6 +166,8 @@ func _ready() -> void:
 			unit._hp_component.shield_changed.connect(_on_enemy_shield_changed.bind(unit))
 	_aspect_team_shield_previous=_team.get_shield()
 	_team._hp_component.shield_changed.connect(_on_aspect_team_shield_changed)
+	if MapSession.active and MapSession.team_hp >= 0:
+		_team._hp_component.setup_stats(team_max_hp, MapSession.team_hp, 0)
 	_setup_team_hud()
 	var hm := get_tree().get_first_node_in_group("hand_manager") as HandManager
 	hm.allow_inactive_selection = true
@@ -264,7 +288,7 @@ func _assign_faction_slots(order: Array[String], slots: Array[int], animate: boo
 			unit.position = dest
 
 func _on_unit_died(uid: String) -> void:
-	if not _rewarded_enemy_ids.has(uid) and _monster_data.has(uid):
+	if not _rewarded_enemy_ids.has(uid) and _monster_data.has(uid) and _monster_data[uid].reward_eligible:
 		_rewarded_enemy_ids[uid] = true
 		var defeated: MonsterData = _monster_data[uid]
 		_defeated_xp += reward_config.normal_xp if defeated.monster_type == 1 else (reward_config.elite_xp if defeated.monster_type == 2 else reward_config.boss_xp)
@@ -284,6 +308,17 @@ func _on_unit_died(uid: String) -> void:
 func _check_battle_end() -> void:
 	if _battle_ended:
 		return
+	if is_instance_valid(_team) and _team.get_current_hp() <= 0.0:
+		_battle_ended = true
+		if MapSession.active and MapSession.in_battle:
+			call_deferred("_show_run_defeat")
+		return
+	if RunProgress.battle.get("village_lesson",false) and is_instance_valid(_team) and _team.get_current_hp() > 0:
+		for unit in _get_units():
+			if unit.unit_faction == "enemy" and unit.get_current_hp() <= 10.0:
+				_battle_ended = true
+				call_deferred("_finish_village_lesson")
+				return
 	var units := _get_units()
 	var enemy_alive := 0
 	for u in units:
@@ -304,6 +339,22 @@ func _check_battle_end() -> void:
 	elif not is_instance_valid(_team) or _team.get_current_hp() <= 0.0:
 		_battle_ended = true
 		print("[Battle] 战斗失败：玩家单位全灭。")
+
+func _record_run_combo() -> void:
+	if MapSession.active and MapSession.in_battle:
+		MapSession.best_combo = maxi(MapSession.best_combo, rules.combo)
+
+func _show_run_defeat() -> void:
+	while is_inside_tree() and clock_busy:
+		await get_tree().process_frame
+	if not is_inside_tree(): return
+	MapSession.team_hp = 0
+	MapSession.lock_result(false)
+	var wipe := await SceneWipe.cover(get_tree())
+	if wipe == null: return
+	await wipe.save_checkpoint()
+	get_tree().change_scene_to_file(MapSession.RESULT_SCENE)
+	wipe.reveal_after_change()
 
 func _on_team_hp_changed(current: float, _maximum: float) -> void:
 	if current > 0.0 or _battle_ended:
@@ -701,7 +752,6 @@ func _effect_targets(effect: CardEffect, caster: UnitRoot, selected: UnitRoot = 
 	if effect.target == "随机敌方" and selected != null and not targets.is_empty():
 		targets = [targets.pick_random()]
 	if effect.needs_selection() and selected != null and not (effect.target == "选中友方" and caster.unit_faction == "player"):
-		if selected.unit_faction == "player": selected = _team
 		var valid: bool = targets.has(selected)
 		targets.clear()
 		if valid: targets.append(selected)
@@ -722,20 +772,12 @@ func v2_targets(cd: CardData, caster: UnitRoot) -> Array[UnitRoot]:
 				if not targets.has(unit): candidates.erase(unit)
 		selecting = true
 	if selecting:
-		return _visible_target_units(candidates)
+		return candidates
 	# 无手选效果时允许点击任意实际作用单位；抽牌、反制可点击施法者。
 	for effect in cd.effects:
 		if effect == null: continue
 		for unit in _effect_targets(effect, caster):
 			if not candidates.has(unit): candidates.append(unit)
-	return _visible_target_units(candidates)
-
-## 共享效果只结算一次，但每位存活队员都可以作为选靶入口。
-func _visible_target_units(candidates: Array[UnitRoot]) -> Array[UnitRoot]:
-	if candidates.has(_team):
-		for unit in _get_units():
-			if unit.unit_faction == "player" and unit.get_current_hp() > 0 and not candidates.has(unit):
-				candidates.append(unit)
 	return candidates
 
 func effective_number(card: HandCard) -> int:
@@ -952,18 +994,20 @@ func play_card(payload: Dictionary) -> void:
 	_begin_charge_play(payload)
 	var number: int = payload.base
 	var times: int = rules.combo
+	_record_run_combo()
 	# 合法牌打出时即更新牌堆顶，使火焰和点数与演出同步。
 	var switched_blue: bool = not rules.top.is_empty() and int(rules.top.color) != 1 and int(payload.color) == 1
-	rules.place_player_card(payload.color, number, payload.uid, cd.card_name)
+	rules.place_player_card(payload.color, number, payload.uid, cd.display_name())
 	_v2_refresh_hud()
 	if times > 1:
 		_spawn_card_played_prompt(payload.uid, "COMBO ×%d" % times, "player")
-	await _v2_play_effect(payload, number, times)
+	await _v2_play_effect(payload, number, cd.effect_combo(times))
 	_finish_charge_play(payload)
 	if cd.id != "rocket_18": hand.grow_charge_cards(previous_charge_cards)
 	if switched_blue:
 		_handle_blue_change(true)
 	rules.combo_up()
+	_record_run_combo()
 	await _after_action()
 	var hm := get_tree().get_first_node_in_group("hand_manager") as HandManager
 	if hm._hand_count() == 0 and not _battle_ended:
@@ -1009,40 +1053,24 @@ func _enemy_attack(caster: UnitRoot, card: Dictionary) -> bool:
 ## 反制成功：取消这次攻击，并对出手的敌人造成反制牌的伤害（多张反制叠加）。
 func _counter_attack(enemy: UnitRoot, counters: Array[Dictionary]) -> void:
 	var total: int = 0
-	var adjustment: int = 0
-	var flashbacks: int = 0
-	var cards: PackedStringArray = []
-	var hand := get_tree().get_first_node_in_group("hand_manager") as HandManager
 	for counter in counters:
-		var title := str(counter.get("name", "反制牌"))
-		if not cards.has(title): cards.append(title)
 		if counter.get("morale_on_success", false):
 			total += ComboGrowth.scale_value(int(counter.value) + _morale_bonus(_team),int(counter.combo))
 		else:
 			total += int(counter.value)
-		adjustment += int(counter.get("adjustment", 0))
-		flashbacks += int(counter.get("blue_flashback", 0))
-	var results: PackedStringArray = []
-	if total > 0:
-		results.append("反击 %d 点" % total)
-	if adjustment > 0:
-		_team.add_buff("adjustment", adjustment, 1)
-		results.append("获得 %d 层调节" % adjustment)
-	if flashbacks > 0:
-		var gained := hand.generate_color_flashbacks(1, flashbacks)
-		results.append("获得 %d 张蓝色闪回牌" % gained if gained > 0 else "牌库没有蓝牌可闪回")
-	var owner := _find_unit(counters[0].uid)
-	var action := str(_v2_intents.get(enemy.unit_id, {}).get("name", "行动"))
-	var message := "%s反制成功，打断%s的%s" % ["、".join(cards), _display_name(enemy.unit_id), action]
-	if not results.is_empty():
-		message += "，" + "，".join(results)
-	_spawn_card_played_prompt(counters[0].uid, message, "player")
-	if is_instance_valid(owner) and owner.get_current_hp() > 0:
-		var targets: Array[UnitRoot] = [enemy]
-		await _v2_animate({"caster": owner, "targets": targets, "stat": "damage" if total > 0 else "counter", "value": total, "hits": 1})
-	hand.layout(true, false, [], true)
+		if counter.has("adjustment"):
+			_team.add_buff("adjustment", int(counter.adjustment), 1)
+		if counter.has("blue_flashback"):
+			var hand := get_tree().get_first_node_in_group("hand_manager") as HandManager
+			hand.generate_color_flashbacks(1, int(counter.blue_flashback))
+	_spawn_card_played_prompt(enemy.unit_id, "反制！", "player")
+	print("[Battle] 反制 %s：%d 张反制牌，共 %d 伤害" % [enemy.unit_id, counters.size(), total])
 	if total <= 0:
 		return
+	var owner := _find_unit(counters[0].uid)
+	if is_instance_valid(owner) and owner.get_current_hp() > 0:
+		var targets: Array[UnitRoot] = [enemy]
+		await _v2_animate({"caster": owner, "targets": targets, "stat": "damage", "value": total, "hits": 1})
 	enemy.damage(total)
 	if counters.any(func(counter: Dictionary) -> bool: return counter.get("morale_on_success", false)):
 		_settle_attack_morale({"cd": null, "morale_used": _morale_bonus(_team), "counter_flash": counters.any(func(c:Dictionary)->bool:return c.get("morale_on_success",false) and c.get("is_flashback",false))})
@@ -1150,6 +1178,7 @@ func _enemy_play(uid: String) -> void:
 		return
 	if rules.can_play(int(card.color), int(card.number)):
 		rules.combo_up()
+		_record_run_combo()
 	else:
 		rules.reset_combo()
 	var switched_blue: bool = int(card.color) == 1 and int(rules.top.get("color", -1)) != 1
@@ -1345,10 +1374,14 @@ func _process(_delta: float) -> void:
 	for unit in _get_units():
 		if unit.get_current_hp() > 0 and unit.is_point_inside(point):
 			hovered_uid = unit.unit_id
-	if hovered_uid != _spot_uid:
-		_spot_uid = hovered_uid
-		for unit in _get_units():
-			unit.set_external_highlight(unit.unit_id == _spot_uid)
+	_spot_uid = hovered_uid
+	var hand := get_tree().get_first_node_in_group("hand_manager") as HandManager
+	var team_target: bool = is_instance_valid(hand) and hand.is_team_target_card(hand.get_selected())
+	var hover_player: bool = false
+	for unit in _get_units():
+		if unit.unit_id == hovered_uid and unit.unit_faction == "player": hover_player = true
+	for unit in _get_units():
+		unit.set_external_highlight(hover_player if team_target and unit.unit_faction=="player" else unit.unit_id==hovered_uid)
 
 func _update_battle_positions() -> void:
 	# 我方不再有倒计时，站位固定；敌方按剩余倒计时排序，越快行动越靠前。
@@ -1621,6 +1654,18 @@ func _spawn_mafe_reserve(spawn_position: Vector2) -> void:
 	var fade := unit.create_tween()
 	fade.tween_property(unit, "modulate:a", 1.0, reserve_fade_duration)
 
+func _finish_village_lesson() -> void:
+	while is_inside_tree() and clock_busy:
+		await get_tree().process_frame
+	if not is_inside_tree(): return
+	var wipe := await SceneWipe.cover(get_tree())
+	if wipe == null: return
+	MapSession.team_hp = _team.get_current_hp()
+	MapSession.in_battle = false
+	MapSession.finish_facility({"choice":"teaching_battle","relic":"练习木剑"})
+	get_tree().change_scene_to_file("res://battle/map/VillageLesson.tscn")
+	wipe.reveal_after_change()
+
 func _start_victory_rewards() -> void:
 	if is_instance_valid(_victory_rewards): return
 	_victory_rewards = VictoryRewards.new()
@@ -1670,3 +1715,4 @@ func _aspect_skill_description(uid: String) -> Dictionary:
 	var info:Dictionary=AllySkills.get_skill(uid).duplicate()
 	if uid=="Irene" and RunProgress.has_aspect("irene_chain"):info.desc="抽取1张与战场颜色相同的原牌；候选不足时按需洗入弃牌堆。"
 	return info
+

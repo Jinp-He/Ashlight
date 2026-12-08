@@ -5,7 +5,7 @@ uniform float outline_thickness : hint_range(0.0, 16.0) = 1.5;
 varying vec4 tint;
 void vertex() { tint = COLOR; }
 void fragment() {
-
+	
 	vec2 texel = outline_thickness / vec2(textureSize(TEXTURE, 0));
 	float a = 0.0;
 	a = max(a, texture(TEXTURE, UV + vec2(texel.x, 0.0)).a);

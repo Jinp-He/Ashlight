@@ -16,6 +16,7 @@ script = ExtResource("1")
 id = "zhouzhou_17"
 card_name = "仙人观棋"
 belong_to = "Zhouzhou"
+route = "B"
 rarity = 2
 card_type = 1
 art_path = "res://assets/cards/faces/Zhouzhou006.png"

@@ -1,0 +1,62 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://battle/map/MapHud.tscn" id="1"]
+
+[sub_resource type="GDScript" id="VisitScript"]
+script/source = "extends Control
+
+func _ready() -> void:
+	var name_text := str(MapSession.map_data.get('names', {}).get(MapSession.current, '事件'))
+	$Center/Actions/Title.text = name_text
+	$Center/Actions/Leave.text = '离开'
+	$Center/Actions/Leave.pressed.connect(_leave.bind('leave'))
+	if name_text.get_slice(' · ',1) != '事件': return
+	var axes: Dictionary = MapSession.map_data.get('event_axes', {})
+	# 基础事件按种子与节点决定类型，正式事件可显式指定。
+	var key := '%s:%s' % [MapSession.map_data.get('seed',0),MapSession.current]
+	var axis := str(axes.get(MapSession.current, 'order' if key.hash() % 2 == 0 else 'morality'))
+	var majority := RunProgress.majority_alignment(axis)
+	if not majority.is_empty(): _add_option('按%s倾向参与' % majority,'alignment',axis,majority)
+	_add_option('参与','participate',axis,'')
+
+func _add_option(label: String, choice: String, axis: String, tendency: String) -> void:
+	var button := Button.new()
+	button.text = label
+	$Center/Actions.add_child(button)
+	$Center/Actions.move_child($Center/Actions/Leave,-1)
+	button.pressed.connect(_leave.bind(choice,axis,tendency))
+
+func _leave(choice: String, axis: String = '', tendency: String = '') -> void:
+	for child in $Center/Actions.get_children():
+		if child is Button: child.disabled = true
+	var wipe := await SceneWipe.cover(get_tree())
+	if wipe == null:
+		for child in $Center/Actions.get_children():
+			if child is Button: child.disabled = false
+		return
+	MapSession.finish_facility({'visited':true,'choice':choice,'axis':axis,'tendency':tendency})
+	wipe.return_to_map()
+"
+
+[node name="FacilityVisit" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = SubResource("VisitScript")
+
+[node name="Center" type="CenterContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Actions" type="VBoxContainer" parent="Center"]
+theme_override_constants/separation = 20
+
+[node name="Title" type="Label" parent="Center/Actions"]
+theme_override_font_sizes/font_size = 32
+
+[node name="Leave" type="Button" parent="Center/Actions"]
+text = "返回地图"
+
+[node name="RunResourceHUD" parent="." instance=ExtResource("1")]
+z_index = 100

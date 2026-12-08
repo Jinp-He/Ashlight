@@ -21,6 +21,7 @@ script = ExtResource("1")
 id = "irene_12"
 card_name = "恶毒宣誓"
 belong_to = "Irene"
+route = "B"
 rarity = 1
 card_type = 1
 art_path = "res://assets/cards/faces/Irene004.png"

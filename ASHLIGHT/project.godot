@@ -15,7 +15,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="ASHLIGHT"
-run/main_scene="res://battle/Battle.tscn"
+run/main_scene="res://battle/menu/StartMenu.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
 
 [autoload]

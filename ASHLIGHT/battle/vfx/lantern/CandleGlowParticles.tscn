@@ -1,0 +1,275 @@
+[gd_scene format=3]
+[ext_resource type="Shader" path="res://assets/vfx/lantern/ring_light.gdshader" id="2_v5dtv"]
+[ext_resource type="Shader" path="res://assets/vfx/lantern/dither.gdshader" id="4_edgyc"]
+[ext_resource type="Texture2D" path="res://assets/vfx/lantern/disc3.png" id="6_7bxl5"]
+[ext_resource type="Texture2D" path="res://assets/vfx/lantern/dot1.png" id="7_3ffsd"]
+
+[ext_resource type="Script" path="res://battle/vfx/lantern/source_light_effect.gd" id="controller"]
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_wimqi"]
+shader = ExtResource("2_v5dtv")
+shader_parameter/size = Vector2(92, 92)
+shader_parameter/radius = 38.0
+shader_parameter/thickness = null
+shader_parameter/squash = null
+shader_parameter/color = Color(1, 0.7556863, 0.44137257, 1)
+shader_parameter/strength = null
+shader_parameter/alpha = 0.42
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ee5ca"]
+shader = ExtResource("2_v5dtv")
+shader_parameter/size = Vector2(36, 36)
+shader_parameter/radius = 10.0
+shader_parameter/thickness = 4.0
+shader_parameter/squash = null
+shader_parameter/color = Color(1, 0.8862745, 0.41960785, 1)
+shader_parameter/strength = null
+shader_parameter/alpha = 0.12
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_75fs3"]
+resource_name = "Dither"
+shader = ExtResource("4_edgyc")
+shader_parameter/palette_size = null
+shader_parameter/alpha_scale = null
+shader_parameter/translucent = null
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_gutba"]
+resource_name = "Soft"
+shader = ExtResource("4_edgyc")
+shader_parameter/palette_size = null
+shader_parameter/alpha_scale = null
+shader_parameter/translucent = true
+
+[sub_resource type="Gradient" id="Gradient_f143c"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.1, 0.6, 0.95)
+colors = PackedColorArray(0.35686275, 0.33333334, 0.4, 0, 0.41960785, 0.38431373, 0.42352942, 0.13, 0.35686275, 0.33333334, 0.4, 0.08, 0.35686275, 0.33333334, 0.4, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_bcfn0"]
+gradient = SubResource("Gradient_f143c")
+
+[sub_resource type="Curve" id="Curve_s2nyx"]
+_limits = [0.0, 8.0, 0.0, 1.0]
+_data = [Vector2(0, 0.7), 0.0, 0.6999999, 1, 1, Vector2(1, 1.4), 0.6999999, 0.0, 1, 1]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_7m4o1"]
+curve = SubResource("Curve_s2nyx")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_vgggu"]
+particle_flag_disable_z = true
+direction = Vector3(6.123234e-17, -1, 0)
+spread = 8.0
+initial_velocity_min = 8.0
+initial_velocity_max = 12.0
+gravity = Vector3(1, -4, 0)
+damping_min = 1.0
+damping_max = 2.0
+scale_curve = SubResource("CurveTexture_7m4o1")
+color_ramp = SubResource("GradientTexture1D_bcfn0")
+turbulence_enabled = true
+turbulence_noise_scale = 3.0
+turbulence_influence_min = 0.005
+turbulence_influence_max = 0.01
+
+[sub_resource type="Gradient" id="Gradient_pman7"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.12, 0.4, 0.75, 0.95)
+colors = PackedColorArray(1, 0.7607843, 0.23921569, 0, 1, 0.7607843, 0.23921569, 0.7, 1, 0.9529412, 0.6509804, 1, 1, 0.7607843, 0.23921569, 0.7, 1, 0.7607843, 0.23921569, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_an8vx"]
+gradient = SubResource("Gradient_pman7")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_1fsin"]
+particle_flag_disable_z = true
+emission_shape = 1
+emission_sphere_radius = 19.0
+direction = Vector3(6.123234e-17, -1, 0)
+spread = 180.0
+initial_velocity_min = 1.0
+initial_velocity_max = 4.0
+gravity = Vector3(0, -0.6, 0)
+color_ramp = SubResource("GradientTexture1D_an8vx")
+turbulence_enabled = true
+turbulence_noise_scale = 2.0
+turbulence_influence_min = 0.005
+turbulence_influence_max = 0.01
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_roadg"]
+shader = ExtResource("2_v5dtv")
+shader_parameter/size = Vector2(28, 28)
+shader_parameter/radius = 10.0
+shader_parameter/thickness = null
+shader_parameter/squash = null
+shader_parameter/color = Color(1, 0.9529412, 0.6509804, 1)
+shader_parameter/strength = null
+shader_parameter/alpha = 0.35
+
+[sub_resource type="Animation" id="Animation_kept"]
+length = 4.0
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Content/Halo:material:shader_parameter/alpha")
+tracks/0/interp = 1
+tracks/0/loop_wrap = false
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.033333335, 0.1, 0.13333334, 0.2, 0.26666668, 0.3, 0.4, 0.43333334, 0.46666667, 0.53333336, 0.6, 0.6666667, 0.7, 0.73333335, 0.76666665, 0.8333333, 0.8666667, 0.9, 0.96666664, 1, 1.0666667, 1.1, 1.1333333, 1.1666666, 1.2666667, 1.3, 1.3333334, 1.4, 1.4333333, 1.5, 1.6, 1.7, 1.7333333, 1.8333334, 1.8666667, 1.9, 1.9666667, 2, 2.0666666, 2.1333334, 2.1666667, 2.2, 2.2333333, 2.2666667, 2.3, 2.3333333, 2.4, 2.4333334, 2.4666667, 2.5333333, 2.5666666, 2.6, 2.6666667, 2.7, 2.7333333, 2.8333333, 2.9, 3, 3.1666667, 3.2666667, 3.3, 3.3333333, 3.4, 3.4666667, 3.5333333, 3.5666666, 3.6, 3.7, 3.7333333, 3.8333333, 3.9, 3.9666667, 4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [0.3720532302232459, 0.3671626535611767, 0.34386385139308423, 0.3360061666393679, 0.33533570463776885, 0.33620894845650273, 0.33491557053782567, 0.3209908192844644, 0.31905646240724045, 0.3213392838694884, 0.33160079874404846, 0.3379969486518681, 0.35574302297754, 0.36258547550457493, 0.36274692736127506, 0.3553196901295268, 0.336746937806925, 0.3354489826949861, 0.34020422118604476, 0.35383613251671386, 0.35667265047356483, 0.35115693052303076, 0.3474721266408294, 0.3460225566481974, 0.34835002548709093, 0.36331872421425615, 0.3666103455168284, 0.37464688278769864, 0.39466706095627246, 0.39853587149774944, 0.39441107333041725, 0.3835074870877236, 0.35716744949408097, 0.3536571997887614, 0.35175549541651785, 0.3492833828935883, 0.34262352725548895, 0.326142538151922, 0.3228569919096306, 0.32728897126989914, 0.33613763205637087, 0.3431542101118092, 0.35780251758548776, 0.3750426460066916, 0.3892867016980727, 0.3949033349744708, 0.3899714385613798, 0.3712160022144376, 0.36983681160954535, 0.37856803972898717, 0.4051293321125054, 0.4119166868939347, 0.40731145561053606, 0.37877950540288463, 0.368325875713136, 0.3672833493750471, 0.3745116981006745, 0.3768776036792055, 0.3841776818750426, 0.3818143399612564, 0.3664486132790181, 0.3659200562145352, 0.3710730354626146, 0.3856874754964292, 0.39154210689130553, 0.4049780610920886, 0.40758018392552936, 0.4037981953966811, 0.37809133833347475, 0.3755364719395016, 0.3844885258236279, 0.3799921394763037, 0.37328305924656957, 0.3720532302232459]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Content/Halo:material:shader_parameter/radius")
+tracks/1/interp = 1
+tracks/1/loop_wrap = false
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.033333335, 0.1, 0.13333334, 0.2, 0.26666668, 0.3, 0.4, 0.43333334, 0.46666667, 0.53333336, 0.6, 0.6666667, 0.7, 0.73333335, 0.76666665, 0.8333333, 0.8666667, 0.9, 0.96666664, 1, 1.0666667, 1.1, 1.1333333, 1.1666666, 1.2666667, 1.3, 1.3333334, 1.4, 1.4333333, 1.5, 1.6, 1.7, 1.7333333, 1.8333334, 1.8666667, 1.9, 1.9666667, 2, 2.0666666, 2.1333334, 2.1666667, 2.2, 2.2333333, 2.2666667, 2.3, 2.3333333, 2.4, 2.4333334, 2.4666667, 2.5333333, 2.5666666, 2.6, 2.6666667, 2.7, 2.7333333, 2.8333333, 2.9, 2.9666667, 3.1, 3.1666667, 3.2666667, 3.3, 3.3333333, 3.4, 3.4666667, 3.5333333, 3.5666666, 3.6, 3.7, 3.7333333, 3.8333333, 3.8666666, 3.9666667, 4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [33.661958924960345, 33.21947817934456, 31.111491316517142, 30.400557934038048, 30.339897086274327, 30.41890486035025, 30.301884953422324, 29.042026506689638, 28.867013265416993, 29.073554254858475, 30.001977029223433, 30.58067630659759, 32.18627350749172, 32.80535254565202, 32.81996009459156, 32.147971964100044, 30.467580087293214, 30.350146053355886, 30.78038191683262, 32.01374532294078, 32.27038266189396, 31.77134133303612, 31.43795431512266, 31.30680274436072, 31.51738325835585, 32.871694095575556, 33.16950745152257, 33.896622728410826, 35.70797218175798, 36.05800742122495, 35.68481139656156, 34.69829645079404, 32.31515019232162, 31.99755617136413, 31.825497204351617, 31.601829880848463, 30.99927151359186, 29.50813440422152, 29.210870696585626, 29.61185930537183, 30.41245242414784, 31.04728567678274, 32.372608733925084, 33.93242987679591, 35.22117777268277, 35.72934935483307, 35.28313015555341, 33.58620972416341, 33.4614258122922, 34.251394070717886, 36.654558619702875, 37.26865262373695, 36.85198884095326, 34.27052667930861, 33.324722088331356, 33.23039827678998, 33.88439173291817, 34.09844985669002, 34.641478042190464, 34.714162305689605, 34.545106948875585, 33.154874534768304, 33.107052705124616, 33.573274637093704, 34.89553349729597, 35.42523824254669, 36.64087219404611, 36.87630235516694, 36.534122440652105, 34.208263944457244, 33.97710936595491, 34.78705709832824, 34.687216340562216, 33.773229169927724, 33.661958924960345]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Content/HaloRing:material:shader_parameter/alpha")
+tracks/2/interp = 1
+tracks/2/loop_wrap = false
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.06666667, 0.13333334, 0.3, 0.43333334, 0.6, 0.7, 0.73333335, 0.8333333, 0.9, 1, 1.1333333, 1.3333334, 1.4, 1.4666667, 1.6, 1.7, 1.8666667, 2, 2.1333334, 2.1666667, 2.2666667, 2.3, 2.4, 2.4333334, 2.5333333, 2.5666666, 2.6, 2.7, 3.0666666, 3.2, 3.3, 3.4333334, 3.5666666, 3.6666667, 3.7333333, 3.8666666, 4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [0.1063009229209274, 0.10171650585497287, 0.09600176189696225, 0.09569016301080732, 0.09115898925921155, 0.09657055675767659, 0.10359585014416427, 0.1036419792460786, 0.09621341080197857, 0.09720120605315564, 0.10190647156387567, 0.09886358761377069, 0.10704196651077104, 0.11276201741607784, 0.11357333810423977, 0.10957356773934959, 0.10204784271259457, 0.09979525225531094, 0.09224485483132303, 0.09603932344467739, 0.09804406003194549, 0.11122477191373507, 0.11282952427842022, 0.10606171491841075, 0.1056676604598701, 0.11575123774643012, 0.11769048196969562, 0.11637470160301029, 0.10523596448946743, 0.1096974133964098, 0.1076982543275803, 0.1045485874898672, 0.11086174560377729, 0.11645148112157981, 0.11021175602873169, 0.10729613483985762, 0.1095385779175649, 0.1063009229209274]
+}
+tracks/3/type = "value"
+tracks/3/imported = false
+tracks/3/enabled = true
+tracks/3/path = NodePath("Content/Halo:position")
+tracks/3/interp = 1
+tracks/3/loop_wrap = false
+tracks/3/keys = {
+"times": PackedFloat32Array(0, 1, 1.3, 1.5666667, 1.8333334, 3.1666667, 4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector2(-46.001614, -69.76712), Vector2(-45.702366, -69.75658), Vector2(-45.66942, -70.20258), Vector2(-45.644394, -70.083885), Vector2(-45.65119, -69.753204), Vector2(-45.712147, -69.77382), Vector2(-46.001614, -69.76712)]
+}
+tracks/4/type = "value"
+tracks/4/imported = false
+tracks/4/enabled = true
+tracks/4/path = NodePath("Content/HaloRing:position")
+tracks/4/interp = 1
+tracks/4/loop_wrap = false
+tracks/4/keys = {
+"times": PackedFloat32Array(0, 1, 1.3, 1.5666667, 1.8333334, 3.1666667, 4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector2(-18.001612, -41.76712), Vector2(-17.702366, -41.756577), Vector2(-17.66942, -42.202583), Vector2(-17.644394, -42.083885), Vector2(-17.651192, -41.753204), Vector2(-17.712149, -41.773815), Vector2(-18.001612, -41.76712)]
+}
+tracks/5/type = "value"
+tracks/5/imported = false
+tracks/5/enabled = true
+tracks/5/path = NodePath("Content/Smoke:position")
+tracks/5/interp = 1
+tracks/5/loop_wrap = false
+tracks/5/keys = {
+"times": PackedFloat32Array(0, 0.36666667, 0.76666665, 1, 1.2333333, 1.4333333, 1.6666666, 1.8, 2.4666667, 2.9, 3.3666666, 3.9666667, 4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector2(-0.005375256, -30.917805), Vector2(0.44185087, -30.838144), Vector2(0.91390896, -30.88912), Vector2(0.9921106, -30.89144), Vector2(1.0703123, -31.88668), Vector2(1.1637514, -32.010746), Vector2(1.182849, -31.34618), Vector2(1.1671783, -30.88408), Vector2(0.94367605, -30.928974), Vector2(0.8248109, -30.926075), Vector2(0.91924036, -30.929502), Vector2(0.00058937236, -30.919914), Vector2(-0.005375256, -30.917805)]
+}
+tracks/6/type = "value"
+tracks/6/imported = false
+tracks/6/enabled = true
+tracks/6/path = NodePath("Content/Core:material:shader_parameter/alpha")
+tracks/6/interp = 1
+tracks/6/loop_wrap = false
+tracks/6/keys = {
+"times": PackedFloat32Array(0, 0.033333335, 0.1, 0.13333334, 0.3, 0.4, 0.43333334, 0.46666667, 0.53333336, 0.6, 0.6666667, 0.7, 0.73333335, 0.76666665, 0.8333333, 0.8666667, 0.93333334, 0.96666664, 1, 1.0666667, 1.1333333, 1.1666666, 1.2666667, 1.3, 1.3333334, 1.4, 1.4333333, 1.5, 1.6, 1.7, 1.7333333, 1.8333334, 1.8666667, 1.9666667, 2, 2.0666666, 2.1333334, 2.1666667, 2.2, 2.2333333, 2.2666667, 2.3, 2.3333333, 2.4, 2.4333334, 2.4666667, 2.5333333, 2.5666666, 2.6, 2.6666667, 2.7, 2.7333333, 2.8333333, 2.9, 3, 3.1666667, 3.2666667, 3.3, 3.3333333, 3.4, 3.4666667, 3.5333333, 3.5666666, 3.6, 3.7, 3.7333333, 3.8333333, 3.9, 3.9666667, 4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [0.31004435851937157, 0.30596887796764727, 0.28655320949423685, 0.28000513886613987, 0.27909630878152136, 0.2674923494037203, 0.26588038533936703, 0.26778273655790696, 0.27633399895337374, 0.2816641238765567, 0.29645251914795, 0.3021545629204791, 0.30228910613439586, 0.2960997417746057, 0.2806224481724375, 0.2795408189124884, 0.28944996967256714, 0.2948634437639282, 0.2972272087279707, 0.29263077543585897, 0.2883521305401645, 0.29029168790590915, 0.3027656035118801, 0.30550862126402367, 0.3122057356564155, 0.32888921746356037, 0.3321132262481245, 0.32867589444201434, 0.31958957257310294, 0.2976395412450675, 0.29471433315730117, 0.2931295795137649, 0.2910694857446569, 0.271785448459935, 0.26904749325802546, 0.27274080939158263, 0.28011469338030903, 0.28596184175984096, 0.29816876465457315, 0.3125355383389097, 0.3244055847483939, 0.3290861124787256, 0.3249761988011498, 0.30934666851203135, 0.3081973430079544, 0.31547336644082263, 0.3376077767604212, 0.34326390574494553, 0.33942621300878, 0.3156495878357372, 0.30693822976094665, 0.30606945781253925, 0.31209308175056205, 0.3140646697326712, 0.32014806822920217, 0.31817861663438035, 0.30537384439918175, 0.3049333801787793, 0.3092275295521788, 0.32140622958035764, 0.32628508907608794, 0.3374817175767405, 0.33965015327127446, 0.33649849616390093, 0.31507611527789564, 0.31294705994958466, 0.32040710485302326, 0.3166601162302531, 0.311069216038808, 0.31004435851937157]
+}
+tracks/7/type = "value"
+tracks/7/imported = false
+tracks/7/enabled = true
+tracks/7/path = NodePath("Content/Core:position")
+tracks/7/interp = 1
+tracks/7/loop_wrap = false
+tracks/7/keys = {
+"times": PackedFloat32Array(0, 0.8333333, 1.0333333, 1.3333334, 1.6666666, 1.9, 2.9666667, 3.4333334, 4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector2(-14.002687, -36.57534), Vector2(-13.529942, -36.557182), Vector2(-13.499132, -36.61344), Vector2(-13.439872, -36.910545), Vector2(-13.408575, -36.703854), Vector2(-13.422617, -36.560204), Vector2(-13.569987, -36.58091), Vector2(-13.577942, -36.58355), Vector2(-14.002687, -36.57534)]
+}
+
+
+[sub_resource type="AnimationLibrary" id="Library_kept"]
+_data={"fx":SubResource("Animation_kept")}
+
+[node name="提灯组" type="Node2D"]
+texture_filter=1
+script=ExtResource("controller")
+source_palette=PackedColorArray(0.16470589, 0.101960786, 0.0627451, 1.0, 0.41568628, 0.2901961, 0.11764706, 1.0, 0.7058824, 0.5254902, 0.18039216, 1.0, 0.9098039, 0.7529412, 0.3764706, 1.0, 1.0, 0.9411765, 0.6901961, 1.0, 0.2901961, 0.09019608, 0.07058824, 1.0, 0.5411765, 0.12156863, 0.09019608, 1.0, 0.7882353, 0.15686275, 0.12156863, 1.0, 0.9490196, 0.3372549, 0.11372549, 1.0, 1.0, 0.5411765, 0.16470589, 1.0, 1.0, 0.7607843, 0.23921569, 1.0, 1.0, 0.8862745, 0.41960785, 1.0, 1.0, 0.9529412, 0.6509804, 1.0, 1.0, 1.0, 1.0, 1.0, 0.105882354, 0.16470589, 0.5411765, 1.0, 0.22745098, 0.38431373, 0.8784314, 1.0, 0.49803922, 0.7058824, 1.0, 1.0, 0.18039216, 0.1254902, 0.11764706, 1.0, 0.36862746, 0.26666668, 0.21176471, 1.0, 0.5568628, 0.43137255, 0.34509805, 1.0, 0.72156864, 0.58431375, 0.47843137, 1.0, 0.84705883, 0.72156864, 0.5882353, 1.0, 0.9411765, 0.8627451, 0.7529412, 1.0, 0.9538235, 0.86780393, 0.68127453, 1.0, 0.9664706, 0.90152943, 0.70909804, 1.0, 0.9062471, 0.7853098, 0.5229765, 1.0, 0.93307453, 0.7549647, 0.34105882, 1.0, 0.9614118, 0.89377254, 0.71786666, 1.0, 0.35686275, 0.33333334, 0.4, 1.0, 0.41960785, 0.38431373, 0.42352942, 1.0)
+[node name="Content" type="Node2D" parent="."]
+position=Vector2(0,23.8)
+[node name="Halo" type="ColorRect" parent="Content" unique_id=1458614805]
+z_index = 2
+material = SubResource("ShaderMaterial_wimqi")
+offset_left = -46.0
+offset_top = -69.8
+offset_right = 46.0
+offset_bottom = 22.199997
+mouse_filter = 2
+
+[node name="HaloRing" type="ColorRect" parent="Content" unique_id=1398034496]
+z_index = 2
+material = SubResource("ShaderMaterial_ee5ca")
+offset_left = -18.0
+offset_top = -41.8
+offset_right = 18.0
+offset_bottom = -5.799999
+mouse_filter = 2
+
+[node name="Smoke" type="GPUParticles2D" parent="Content" unique_id=1555324410]
+z_index = 1
+material = SubResource("ShaderMaterial_gutba")
+position = Vector2(0, -31)
+amount = 2
+texture = ExtResource("6_7bxl5")
+lifetime = 1.8
+preprocess = 1.8
+randomness = 0.3
+use_fixed_seed = true
+seed = 523136
+fixed_fps = 60
+visibility_rect = Rect2(-1024, -1024, 2048, 2048)
+process_material = SubResource("ParticleProcessMaterial_vgggu")
+
+[node name="Motes" type="GPUParticles2D" parent="Content" unique_id=975496355]
+z_index = 1
+material = SubResource("ShaderMaterial_75fs3")
+position = Vector2(0, -25)
+amount = 5
+texture = ExtResource("7_3ffsd")
+lifetime = 3.2
+preprocess = 3.2
+randomness = 0.3
+use_fixed_seed = true
+seed = 484767
+fixed_fps = 60
+visibility_rect = Rect2(-1024, -1024, 2048, 2048)
+process_material = SubResource("ParticleProcessMaterial_1fsin")
+
+[node name="Core" type="ColorRect" parent="Content" unique_id=852744232]
+z_index = 2
+material = SubResource("ShaderMaterial_roadg")
+offset_left = -14.0
+offset_top = -36.6
+offset_right = 14.0
+offset_bottom = -8.599998
+mouse_filter = 2
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries={&"":SubResource("Library_kept")}

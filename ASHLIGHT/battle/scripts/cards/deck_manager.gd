@@ -25,10 +25,12 @@ func init_decks(roles: Array[String]) -> bool:
 		configs.append(config)
 	var initialized := init_from_starting_decks(configs)
 	RunProgress.ensure()
-	if initialized and not RunProgress.cards.is_empty():
-		draw_pile.assign(RunProgress.cards);discard_pile.clear();draw_pile.shuffle()
-	elif initialized:
-		RunProgress.cards.assign(draw_pile)
+	if initialized:
+		RunProgress.initialize_originals()
+		draw_pile.clear()
+		for original in RunProgress.cards: draw_pile.append(original.duplicate(true) as CardData)
+		discard_pile.clear()
+		draw_pile.shuffle()
 	return initialized
 
 ## 支持自定义战斗传入卡组资源；验证完成后再替换运行时牌堆，不修改原始资源。

@@ -23,6 +23,7 @@ var _press_position := Vector2.ZERO
 var _tip: UnitBuffTooltip
 var _hover_index := -1
 var _started := false
+var _return_started := false
 var _exiting := false
 var _fade_timer: Timer
 var _xp_entry_timer: Timer
@@ -59,7 +60,23 @@ func begin() -> void:
 	if not RunProgress.battle.claimed:
 		RunProgress.battle.claimed=true
 		RunProgress.battle.remaining=battle_root._defeated_xp
-		RunProgress.battle.phase="xp"
+		RunProgress.battle.phase="cards"
+		RunProgress.battle.queue.append({"role":"", "phase":"cards"})
+		var levels := {}
+		var routes := {}
+		var total := 0.0
+		for role in RunProgress.members:
+			var level := int(RunProgress.roles.get(role, {}).get("level", 1))
+			levels[role] = level
+			routes[role] = RunProgress.route_counts(role)
+			total += level
+		RunProgress.battle.reward_snapshot = {
+			"levels": levels, "routes": routes,
+			"average": total / maxi(1, levels.size()), "misses": RunProgress.epic_misses,
+		}
+		if MapSession.in_battle and not MapSession.claimed.has(MapSession.current):
+			var gold := RewardConfig.encounter_gold(int(MapSession.map_data.get("seed",0)), MapSession.current, MapSession.difficulty)
+			MapSession.hud.add_gold(gold)
 		RunProgress.save_deck(hand)
 	await hand.collect_for_rewards()
 	if not is_inside_tree():return
@@ -69,7 +86,7 @@ func begin() -> void:
 		if unit.unit_faction=="player":unit.toggle_bar_display(true)
 		else:unit.hide()
 	if RunProgress.battle.phase=="done":await _finish();return
-	_xp_entry_pending=RunProgress.battle.phase=="xp"
+	_xp_entry_pending=true
 	_rebuild_xp()
 	await _next()
 func _show_buttons(value:bool) -> void:
@@ -106,12 +123,29 @@ func _next() -> void:
 		busy=false
 	else:await _finish()
 func _finish() -> void:
+	if _return_started:return
+	_return_started=true
 	_clear_candidates();phase="done";RunProgress.battle.phase="done";busy=true;_show_buttons(false);title.text="经验分配完成";_tip.hide_tooltip()
 	await _fade_shade_out()
 	if _exiting:return
 	RunProgress.save_deck(hand)
+	if MapSession.active and MapSession.in_battle:
+		MapSession.finish_encounter(battle_root._team.get_current_hp())
+		var wipe := await SceneWipe.cover(get_tree())
+		if wipe == null: return
+		assert(wipe.phase == "black")
+		if MapSession.current == MapSession.BOSS_NODE:
+			MapSession.lock_result(true)
+			await wipe.save_checkpoint()
+			get_tree().change_scene_to_file(MapSession.RESULT_SCENE)
+			wipe.reveal_after_change()
+		else:
+			wipe.return_to_map()
 func _generate() -> Array:
-	if phase=="cards":return config.sample_cards(active_role,int(RunProgress.roles[active_role].level))
+	if phase=="cards":
+		var offer := config.sample_victory(RunProgress.battle.reward_snapshot)
+		RunProgress.battle.latest_chance_epic = offer.chance_epic
+		return offer.cards
 	if active_role in ["Zhouzhou","Irene","Rocket"]:return AspectCatalog.sample(3,active_role)
 	return []
 func _open_choice() -> void:
@@ -131,6 +165,8 @@ func _open_choice() -> void:
 		await _next();return
 	RunProgress.battle.candidates=[]
 	for item in choices:RunProgress.battle.candidates.append(item.resource_path if phase=="cards" else item)
+	if phase == "cards" and RunProgress.battle.get("latest_chance_epic", false):
+		RunProgress.battle.displayed_chance_epic = true
 	_clear_candidates()
 	_fade_shade_in()
 	for i in choices.size():
@@ -156,9 +192,10 @@ func _open_choice() -> void:
 	busy=false;_update_buttons()
 func _update_buttons() -> void:
 	buttons[0].disabled=busy or selected_index<0
-	buttons[1].disabled=busy or RunProgress.refresh_count()<=0
+	buttons[1].disabled=busy or not _can_refresh()
 	buttons[1].text="刷新"
-	_refresh_badge.text=str(RunProgress.refresh_count())
+	_refresh_badge.text = ""
+	buttons[1].tooltip_text = "灰雾中无法刷新" if not _can_refresh() else "金币 0，亮度 %d" % _refresh_cost()
 	buttons[2].disabled=busy
 func _clear_candidates() -> void:
 	_tip.hide_tooltip();_hover_index=-1
@@ -246,9 +283,6 @@ func assign_experience(uid:String) -> bool:
 	unit.add_xp(1)
 	RunProgress.sync_role(unit)
 	_rebuild_xp()
-	if not RunProgress.battle.used_roles.has(uid):
-		RunProgress.battle.used_roles.append(uid)
-		RunProgress.battle.queue.append({"role":uid,"phase":"cards"})
 	for level in range(old_level+1,unit.current_level+1):
 		if uid in ["Zhouzhou","Irene","Rocket"]:RunProgress.battle.queue.append({"role":uid,"phase":"aspects"})
 	if unit.current_level>old_level and is_instance_valid(unit._upgrade_anim) and unit._upgrade_anim.is_playing():
@@ -256,21 +290,29 @@ func assign_experience(uid:String) -> bool:
 	if not is_inside_tree():return true
 	await _next()
 	return true
+func _refresh_cost() -> int:
+	return int(RunProgress.battle.get("reward_refreshes", 0)) * config.refresh_brightness_step
+
+func _can_refresh() -> bool:
+	return not MapSession.in_battle or not MapSession.fog_nodes().has(MapSession.current)
+
 func refresh() -> void:
-	if busy or RunProgress.refresh_count()<=0:return
+	if busy or phase not in ["cards", "aspects"] or not _can_refresh():return
 	var next:=_generate()
 	if next.is_empty():return
 	busy=true
-	if not RunProgress.spend_refresh():busy=false;return
+	MapSession.hud.consume_brightness(_refresh_cost())
+	RunProgress.battle.reward_refreshes = int(RunProgress.battle.get("reward_refreshes", 0)) + 1
 	RunProgress.battle.candidates=[]
 	for item in next:RunProgress.battle.candidates.append(item.resource_path if phase=="cards" else item)
 	await _open_choice()
 func confirm() -> void:
-	if busy or selected_index<0 or selected_index>=candidates.size():return
+	if busy or phase not in ["cards", "aspects"] or selected_index<0 or selected_index>=candidates.size():return
 	busy=true;_update_buttons();_tip.hide_tooltip()
 	var selected:=candidates[selected_index]
 	if phase=="cards":
-		hand.deck.draw_pile.append(selected.card_data)
+		var original := RunProgress.add_original(selected.card_data)
+		hand.deck.draw_pile.append(original.duplicate(true) as CardData)
 		RunProgress.save_deck(hand)
 	else:RunProgress.grant_aspect(selected.aspect_id)
 	_commit_choice()
@@ -280,7 +322,7 @@ func confirm() -> void:
 	departure_timer.queue_free()
 	if is_inside_tree():await _complete_choice()
 func skip() -> void:
-	if busy:return
+	if busy or phase not in ["cards", "aspects"]:return
 	busy=true;_update_buttons();_tip.hide_tooltip()
 	_commit_choice()
 	_depart(-1)
@@ -294,6 +336,9 @@ func _depart(selected:int) -> void:
 	if is_instance_valid(pile):destination=root.to_local(pile.get_global_rect().get_center())
 	for i in candidates.size():candidates[i].depart(i==selected,destination)
 func _commit_choice() -> void:
+	if phase == "cards" and not RunProgress.battle.candidates.is_empty():
+		var key := "displayed_chance_epic" if config.reset_on_displayed_epic else "latest_chance_epic"
+		RunProgress.epic_misses = 0 if RunProgress.battle.get(key, false) else RunProgress.epic_misses + 1
 	# 先提交阶段，再播放退场，避免退场中重进重复领取。
 	RunProgress.battle.candidates=[]
 	RunProgress.battle.queue.pop_front()

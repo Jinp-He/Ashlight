@@ -37,3 +37,10 @@ func _collect(dir: String, out: Array[CardData]) -> void:
 					push_error("CardDatabase: %s：%s" % [path, "；".join(errors)])
 			else:
 				push_warning("CardDatabase: %s 不是 CardData" % path)
+
+## 不改变普通候选池；AB只加入一次。
+func get_by_route(role: String, route: String) -> Array[CardData]:
+	var out: Array[CardData] = []
+	for card in get_all():
+		if card.matches_route(role, route): out.append(card)
+	return out

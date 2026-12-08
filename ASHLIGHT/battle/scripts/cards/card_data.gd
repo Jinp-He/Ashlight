@@ -6,10 +6,13 @@ extends Resource
 @export var id: String = ""
 @export var card_name: String = ""
 @export_enum("Zhouzhou", "Irene", "Rocket") var belong_to: String = "Zhouzhou"
+## 空值表示未分类；路线必须结合所属角色查询。
+@export var route: String = ""
 ## 仅控制卡面分类；士气加成由伤害效果决定。
 @export_enum("攻击:0", "状态:1", "防御/功能:2") var card_type: int = 0
 @export_enum("1:1", "2:2", "3:3") var rarity: int = 1
 @export var enhanced: bool = false
+@export var upgrade_level: int = 0
 ## 新卡按关键伤害数值成长，整牌只执行一次。
 @export var combo_damage_growth: bool = false
 @export var blue_counter_flashback: bool = false
@@ -36,11 +39,20 @@ extends Resource
 const NUMBER_MIN: int = 1
 const NUMBER_MAX: int = 5
 
+func matches_route(role: String, requested_route: String) -> bool:
+	return belong_to == role and requested_route in ["A", "B", "AB"] and (route == requested_route or (route == "AB" and requested_route in ["A", "B"]))
+
 func roll_number() -> int:
 	return clampi(base_number + randi_range(-number_spread, number_spread), NUMBER_MIN, NUMBER_MAX)
 
+func display_name() -> String:
+	return "%s +%d" % [card_name, upgrade_level] if upgrade_level > 0 else card_name
+
+func effect_combo(actual_combo: int) -> int:
+	return maxi(actual_combo, 1) + upgrade_level
+
 func effect_text(number: int = -1, morale_bonus: int = 0, combo: int = 1, recorded_damage: int = 11) -> String:
-	return finish_effect_text(_raw_effect_text(number, morale_bonus, combo, recorded_damage))
+	return finish_effect_text(_raw_effect_text(number, morale_bonus, effect_combo(combo), recorded_damage))
 
 static func finish_effect_text(text: String) -> String:
 	var result := text.strip_edges()
@@ -48,7 +60,7 @@ static func finish_effect_text(text: String) -> String:
 	return result.trim_suffix("。").trim_suffix(".").trim_suffix("；") + "。"
 
 func _raw_effect_text(number: int, morale_bonus: int, combo: int, recorded_damage: int) -> String:
-	if rocket_number > 0: return rocket_text(0, morale_bonus, combo, 0)
+	if rocket_number > 0: return _rocket_effect_text(0, morale_bonus, combo, 0, -1)
 	if not effect_display_template.is_empty():
 		var values: Array[String] = []
 		for effect in effects:
@@ -70,7 +82,7 @@ func _raw_effect_text(number: int, morale_bonus: int, combo: int, recorded_damag
 	var lines := PackedStringArray()
 	for effect in effects:
 		if effect != null:
-			if effect.combo_shield_compensation and ComboGrowth.increase(combo, 3, effect.amount) == 0:
+			if effect.combo_shield_compensation and combo <= 1:
 				continue
 			lines.append(effect.text(base_number if number < 0 else number, morale_bonus, maxi(combo, 1) if combo_damage_growth or effect.kind == "attack_flashback" or effect.combo_shield_compensation or effect.combo_slow_growth or effect.combo_cautious_growth or effect.combo_linear_growth or effect.kind in ["summon_fox", "summon_deer", "summon_snake"] else 1, base_number))
 	return "；\n".join(lines)
@@ -98,6 +110,7 @@ func rules_text() -> String:
 
 func validation_errors() -> PackedStringArray:
 	var errors := PackedStringArray()
+	if route not in ["", "A", "B", "AB"]: errors.append("路线只能为A、B、AB或未分类空值")
 	if effects.is_empty(): errors.append("至少需要一个效果")
 	var selected_faction: String = ""
 	for i in effects.size():
@@ -112,6 +125,9 @@ func validation_errors() -> PackedStringArray:
 	return errors
 
 func rocket_text(q: int, m: int, c: int, shield: int, displayed_charge: int = -1) -> String:
+	return _rocket_effect_text(q, m, effect_combo(c), shield, displayed_charge)
+
+func _rocket_effect_text(q: int, m: int, c: int, shield: int, displayed_charge: int) -> String:
 	var text := _rocket_body(q, m, c, shield)
 	if has_charge:
 		var stacks: int = q if displayed_charge < 0 else displayed_charge

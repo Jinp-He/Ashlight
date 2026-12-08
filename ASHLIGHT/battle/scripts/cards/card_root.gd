@@ -979,7 +979,7 @@ func _detach_dim() -> void:
 
 ## 编辑器预览和真实手牌使用同一个数据绑定入口。
 func apply_data(data: CardData, number: int, morale_bonus: int = 0) -> void:
-	card_name = data.card_name
+	card_name = data.display_name()
 	card_type = data.card_type
 	cost_color = data.uno_color
 	cost_value = number

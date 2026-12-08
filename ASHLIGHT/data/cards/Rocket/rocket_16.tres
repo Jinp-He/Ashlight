@@ -12,6 +12,7 @@ script = ExtResource("1")
 id = "rocket_16"
 card_name = "瞄准射击"
 belong_to = "Rocket"
+route = "B"
 card_type = 0
 rarity = 2
 rocket_number = 16

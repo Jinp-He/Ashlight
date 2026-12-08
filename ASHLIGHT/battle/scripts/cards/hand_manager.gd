@@ -285,8 +285,8 @@ func expire_flashbacks() -> void:
 	layout(true, false)
 
 ## 只复制当前抽牌堆的匹配模板，可重复采样，不取走原牌、不洗牌。
-func generate_color_flashbacks(color: int, count: int) -> int:
-	return _generate_pile_flashbacks(count, color, false)
+func generate_color_flashbacks(color: int, count: int) -> void:
+	_generate_pile_flashbacks(count, color, false)
 
 ## 牌顶在数组尾部。倒序按原始索引处理，移走蓝牌不会扰乱未取走牌的顺序。
 func observe_blue_cards(count: int) -> void:
@@ -315,14 +315,14 @@ func observe_blue_cards(count: int) -> void:
 func generate_attack_flashbacks(count: int) -> void:
 	_generate_pile_flashbacks(count, -1, true)
 
-func _generate_pile_flashbacks(count: int, color: int, attack_only: bool) -> int:
+func _generate_pile_flashbacks(count: int, color: int, attack_only: bool) -> void:
 	_ensure_decks()
 	var candidates: Array[CardData] = []
 	for cd in deck.draw_pile:
 		if (attack_only and cd.effects.any(func(e: CardEffect) -> bool: return e != null and e.kind == "damage")) or (not attack_only and cd.uno_color == color):
 			candidates.append(cd)
 	if candidates.is_empty():
-		return 0
+		return
 	var drawn: Array[HandCard] = []
 	for i in count:
 		var template: CardData = candidates.pick_random()
@@ -336,7 +336,6 @@ func _generate_pile_flashbacks(count: int, color: int, attack_only: bool) -> int
 		drawn.append(hc)
 	_deal_cards(drawn)
 	_refresh_inactive()
-	return drawn.size()
 
 func generate_flashback(owner_role: String, pool_scope: String, count: int) -> void:
 	if not ROLES.has(owner_role) or count <= 0:
@@ -460,13 +459,7 @@ func _deal_cards(cards: Array[HandCard]) -> void:
 		var tween := create_tween()
 		if delay > 0.0:
 			tween.tween_interval(delay)
-			var card_ref: WeakRef = weakref(hc)
-			tween.tween_callback(func() -> void:
-				var live_card := card_ref.get_ref() as HandCard
-				if is_instance_valid(live_card):
-					_begin_deal(live_card, index, cards)
-				else:
-					_start_batch_flips(cards))
+			tween.tween_callback(_begin_deal.bind(hc, index, cards))
 		tween.tween_interval(draw_stagger)
 		tween.tween_callback(func() -> void: _deal_remaining = maxf(0, _deal_remaining - draw_stagger))
 
@@ -568,8 +561,7 @@ func _finish_draw_insert(hc: HandCard, visual: Node2D) -> void:
 	hc.remove_meta("draw_flip_started")
 	_unlock_flyin(hc.get_instance_id())
 	hc.clear_select_frame()
-	# 翻面临时置顶结束，同步归入整手牌的扇形位置与层级。
-	layout(false, false)
+	layout(true, false, [], true)
 
 func _update_draw_flight(progress: float, hc: HandCard, start: Vector2) -> void:
 	if not is_instance_valid(hc):
@@ -593,8 +585,8 @@ func _count_fit_coeff(n: int) -> float:
 ## hover_transition=true → 不论进入还是离开悬停，所有卡都用更短时长(hover_anim_dur)且禁用 stagger → 齐刷刷同时散开/收回。
 ## reset_dur>=0 → 取消选牌复位专用：覆盖 dur 为更短时长且禁用 stagger（齐刷刷快速飞回，不含 combo/悬停语义）。
 func layout(animated: bool = true, play_sounds: bool = true, sound_cards: Array[HandCard] = [], hover_transition: bool = false, reset_dur: float = -1.0) -> void:
-	# combo 进行中：已在组合里的卡已在手牌淡出隐藏，不再参与手牌排布（由托盘快照呈现）。
-	var active: Array[HandCard] = _cards.filter(func(c: HandCard): return is_instance_valid(c) and c.state == HandCard.STATE_HAND and not _combo_chain.has(c))
+	# 确认打出前保留选中卡的布局席位；仅在notify_used_on_unit中真正移出手牌。
+	var active: Array[HandCard] = _cards.filter(func(c: HandCard): return is_instance_valid(c) and c.state == HandCard.STATE_HAND and (not _combo_chain.has(c) or c == _selected))
 	if active.is_empty():
 		return
 	var vsize := get_viewport_rect().size
@@ -611,7 +603,7 @@ func layout(animated: bool = true, play_sounds: bool = true, sound_cards: Array[
 	gaps.resize(n)
 	for i in n:
 		var g := base_step
-		if i > 0 and (_hovered == active[i] or _hovered == active[i - 1]):
+		if i > 0 and (_hovered == active[i] or _hovered == active[i - 1] or _selected == active[i] or _selected == active[i - 1]):
 			g += hover_boost
 		gaps[i] = g
 	var span: float = card_w
@@ -636,6 +628,10 @@ func layout(animated: bool = true, play_sounds: bool = true, sound_cards: Array[
 		c.home_pos = Vector2(x, hand_y + hand_arc_height * fan * fan)
 		c.home_rotation = deg_to_rad(hand_fan_angle * fan)
 		c.set_hit_params(hand_scale, hover_lift)
+		if c == _selected and is_instance_valid(_combo_front_disp):
+			_combo_tray.position = _hover_position(c, hand_scale * hover_scale)
+			continue
+
 		# 悬停路径(进入或离开)：所有卡同时(无 stagger)用更短时长(hover_anim_dur)散开/收回 → 齐刷刷；
 		# 非悬停(发牌/重抽)走原 anim_dur + stagger。hover_transition 同时覆盖「进入悬停」与「离开悬停」两种情形。
 		# combo 进行中：剩余手牌用更短时长(combo_layout_dur)、无 stagger 快速重排（与淡出同样迅速）。
@@ -750,10 +746,16 @@ func _process(_delta: float) -> void:
 	if _redrawing or _cutscene_playing or _hand_locked:
 		return
 	if is_instance_valid(_selected) and is_instance_valid(_combo_front_disp):
-		var goal: Vector2 = to_local(get_global_mouse_position()) + held_pointer_offset
-		_combo_tray.position = goal
-		_update_held_sway(_delta, get_global_mouse_position())
-		_aim_line.hide_line()
+		var gp: Vector2 = get_global_mouse_position()
+		var start: Vector2 = _combo_tray.global_position
+		_aim_line.line_color = Color(0.6,0.6,0.6)
+		var battle := _get_battle_root()
+		var candidates := battle.v2_targets(_selected.data,battle._find_unit(_selected.owner_group))
+		for unit in candidates:
+			if unit.is_point_inside(gp):
+				_aim_line.line_color = Color(0.95,0.15,0.15)
+				break
+		_aim_line.set_endpoints(_aim_line.to_local(start),_aim_line.to_local(gp))
 		return
 	_combo_spin_integrate(_delta)   # 首张伪3D快照旋转（连击刷新力度，不依赖悬停态）
 	_combo_apply_spin_to_display(_delta)  # 把翻面角 + 倾斜写入伪3D 显示层（正面/背面）
@@ -975,16 +977,7 @@ func _try_play_at(point: Vector2) -> bool:
 		target = candidates[0]
 	if not is_instance_valid(target):
 		return false
-	# 以卡牌实际跟随到的位置开始演出，保留缓动滞后与鼠标偏移。
-	var size := Vector2(_combo_front_vp.size) * hand_scale
-	_reset_held_sway()
-	var grow := create_tween().set_parallel(true)
-	for display: TextureRect in [_combo_front_disp, _combo_back_disp]:
-		grow.tween_property(display, "rotation", 0.0, release_grow_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		grow.tween_property(display, "pivot_offset", Vector2(size.x * 0.5, 0), release_grow_duration)
-		grow.tween_property(display, "size", size, release_grow_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		grow.tween_property(display, "position", -size * 0.5, release_grow_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_selected.card.play_card_flash(release_grow_duration, release_flash_duration)
+
 	notify_used_on_unit(target)
 	return true
 
@@ -1091,7 +1084,7 @@ func select_card(hc: HandCard) -> void:
 	var candidates := br.v2_targets(hc.data, caster)
 
 	for unit in br._get_units():
-		unit.set_dimmed(not candidates.has(unit))
+		unit.set_dimmed(not candidates.has(unit) and not (is_team_target_card(hc) and unit.unit_faction=="player"))
 
 ## 接不上的牌：选为技能目标，抬起并高亮；只有能对它用技能的友方保持亮起，点击该友方即可使用。
 func _select_skill_card(hc: HandCard) -> void:
@@ -1137,6 +1130,7 @@ func notify_used_on_unit(unit: UnitRoot) -> void:
 	var caster := br._find_unit(anchor.owner_group)
 	if not br.v2_targets(anchor.data, caster).has(unit):
 		return
+	_play_release_to_center()
 	var payload := br.v2_payload(anchor, unit)
 	card_used.emit(anchor, unit)
 	for card in chain:
@@ -1406,13 +1400,13 @@ func _combo_package(hc: HandCard) -> void:
 
 	_combo_front_disp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_combo_back_disp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var held_size := Vector2(_combo_front_vp.size) * hand_scale * held_card_scale
+	var held_size := Vector2(_combo_front_vp.size) * hand_scale * hover_scale
 	for display: TextureRect in [_combo_front_disp, _combo_back_disp]:
 		display.resized.connect(func() -> void: display.material.set_shader_parameter("rect_size", display.size))
 		display.size = held_size
 		display.material.set_shader_parameter("rect_size", display.size)
 		display.position = -held_size * 0.5
-	_combo_tray.global_position = hc.global_position
+	_combo_tray.position = _hover_position(hc, hand_scale * hover_scale)
 	hc.visible = false
 	_spin_theta = 0.0
 	_spin_omega = 0.0
@@ -1777,7 +1771,7 @@ func _card_keyword_sections(data: CardData) -> Array[Dictionary]:
 			var morale: int = _morale_bonus_for(data.belong_to) if is_instance_valid(battle) else 0
 			for atom in data.effects:
 				if atom.kind in ["summon_fox", "summon_deer", "summon_snake"] and KeywordGlossary.name_of(atom.kind) == lookup:
-					description = KeywordGlossary.summon_description(atom.kind, atom.summon_damage(morale, combo), 2 if atom.kind == "summon_deer" else 3)
+					description = KeywordGlossary.summon_description(atom.kind, atom.summon_damage(morale, data.effect_combo(combo)), 2 if atom.kind == "summon_deer" else 3)
 					break
 
 		if description.is_empty(): continue
@@ -1933,3 +1927,23 @@ func generate_template_flashback(template: CardData) -> void:
 	var drawn:Array[HandCard]=[hc]
 	_deal_cards(drawn);_refresh_inactive()
 
+func _play_release_to_center() -> void:
+	# 出牌演出位置与选靶鼠标位置分离。
+	var destination: Vector2 = get_global_transform_with_canvas().affine_inverse() * (get_viewport_rect().size * 0.5) + Vector2(randf_range(-50,50),randf_range(-50,50))
+	_aim_line.hide_line()
+	var size: Vector2 = _combo_front_disp.size
+	_reset_held_sway()
+	var grow := create_tween().set_parallel(true)
+	grow.tween_property(_combo_tray,"position",destination,release_grow_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	for display: TextureRect in [_combo_front_disp, _combo_back_disp]:
+		grow.tween_property(display, "rotation", 0.0, release_grow_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		grow.tween_property(display, "pivot_offset", Vector2(size.x * 0.5, 0), release_grow_duration)
+		grow.tween_property(display, "size", size, release_grow_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		grow.tween_property(display, "position", -size * 0.5, release_grow_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_selected.card.play_card_flash(release_grow_duration, release_flash_duration)
+
+func is_team_target_card(hc: HandCard) -> bool:
+	if not is_instance_valid(hc) or hc.data.needs_selection(): return false
+	var br := _get_battle_root()
+	var targets := br.v2_targets(hc.data,br._find_unit(hc.owner_group))
+	return not targets.is_empty() and targets.all(func(unit:UnitRoot)->bool:return unit.unit_faction=="player")

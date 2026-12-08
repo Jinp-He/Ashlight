@@ -1,6 +1,8 @@
 @tool
 class_name MonsterData
 extends Resource
+## 召唤单位必须显式关闭，不由阵营或普通怪默认奖励推断。
+@export var reward_eligible: bool = true
 
 ## 怪物配置。场景中的 unit_id 对应 id，意图数组按顺序循环，可重复引用同一意图。
 @export var id: String = ""
